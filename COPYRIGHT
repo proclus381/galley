@@ -14,5 +14,6 @@ These parts come from others and keep their own licences:
   fonts               the interface's typefaces, SIL Open Font License 1.1 (fonts/LICENSE-*.txt)
   assets/type         the books' typefaces, word division and scenes.txt: see assets/type/LICENSES.txt
   assets/catalogue    lists made from what the libraries publish: see assets/catalogue/README.txt
+  data                subjects and authors' dates, made from Project Gutenberg's catalogue (public domain)
 
 Books fetched with Galley are not part of it and stand under the terms their files name.

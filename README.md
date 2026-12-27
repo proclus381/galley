@@ -10,6 +10,7 @@ be installed as an app.
 
 Searching: by title, author or translator, in any spelling (Tolstoi, Dostoevskii, Ὅμηρος); `"exact words"`, `-without`,
 `author:homer`, `tr:pope`; a number of Project Gutenberg's or a link to a book; or paste a whole list of titles.
+Or don't type at all: pick a language, an author, a subject, a period. (A period is the time an author was at work in.)
 
 There is no server behind it. The texts go from the libraries straight to your browser, which sets them; what you search in the lists
 stays with you, only Wikisource is asked directly.

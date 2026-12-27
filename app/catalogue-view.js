@@ -6,17 +6,21 @@ import { MOST } from './batch.js';
 import counts from './counts.js';
 import { lines as linesOf, pointed } from './find.js';
 import { LIBS, libName, ONE_BY_ONE, pageOf, tongue } from './libraries.js';
-import { find, findAll, warm } from './search.js';
+import { find, findAll, warm, whenTold } from './search.js';
+import { ERAS, SUBJECTS } from './subjects.js';
 import { searchTexts } from './wiki.js';
 
 const PAGE = 60;
 const SOME = 6;
-const CHIPS = { lang: 8, who: 6 }; // so many of a kind, until all are asked for
+const KINDS = { lib: 'Library', lang: 'Language', who: 'Author', sub: 'Subject', era: 'Period', letter: 'A–Z' };
+const CHIPS = { lib: 9, lang: 14, who: 10, sub: 27, era: 9, letter: 27 }; // so many of a kind, until all are asked for
 const FIELDS = ['title', 'author', 'tr', 'exact', 'not'];
 // what a search is: all of it stands in the address, so it can be kept, sent and gone back to
-const START = { words: '', lib: '', lang: '', who: '', letter: '', title: '', author: '', tr: '', exact: '', not: '', sort: '', one: '' };
+const NONE = { langs: [], who: [], subs: [], eras: [], letters: [], total: 0 };
+const START = { words: '', lib: '', lang: '', who: '', sub: '', era: '', letter: '', title: '', author: '', tr: '', exact: '', not: '', sort: '', one: '' };
 const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 5h5.4v5.4M18.6 5.4 11 13M10 6H6.4A1.4 1.4 0 0 0 5 7.4v10.2A1.4 1.4 0 0 0 6.4 19h10.2a1.4 1.4 0 0 0 1.4-1.4V14"/></svg>';
 const num = (n) => n.toLocaleString('en');
+const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg>';
 const PAUSE = 450; // ms: Wikisource isn't asked for every letter
 
 export class CatalogueView {
@@ -37,7 +41,7 @@ export class CatalogueView {
       const k = f.id === 'words' ? 'words' : f.dataset.f;
       this.s[k] = f.value;
       // (another question: not the person or the letter picked for the last one)
-      if (/^(?:words|author)$/.test(k)) this.s.who = this.s.letter = '';
+      if (/^(?:words|author)$/.test(k)) (this.s.who = this.s.letter = ''), (this.open = undefined);
       // (the first letter after something was chosen: one can go back to before it)
       const how = this.chose ? 'step' : 'type';
       this.chose = false;
@@ -68,7 +72,7 @@ export class CatalogueView {
       input.focus();
       input.select();
     });
-    $('home').addEventListener('click', () => this.go({ ...START }));
+    $('home').addEventListener('click', () => ((this.open = undefined), this.go({ ...START })));
     $('more').addEventListener('click', () => this.fields($('fields').hidden));
     $('sort').addEventListener('click', (e) => {
       const b = e.target.closest('[data-sort]');
@@ -78,14 +82,24 @@ export class CatalogueView {
     $('strips').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      const k = b.parentElement.dataset.k;
-      if (b.dataset.wide) {
+      const { open, off, wide, v } = b.dataset;
+      if (open) {
+        // (which kind is open is the reader's to say from now on)
+        this.open = this.shown === open ? '' : open;
+        this.strips(this.last);
+        return $('kinds').querySelector(`[data-open="${open}"]`)?.focus({ preventScroll: true });
+      }
+      if (off) return this.go({ [off]: '' });
+      const k = this.shown;
+      if (wide) {
         this.wide[k] = !this.wide[k];
         return this.strips(this.last);
       }
       // (what else was chosen stays: German books of Goethe's, then those at Project Gutenberg)
-      this.go({ [k]: this.s[k] === b.dataset.v ? '' : b.dataset.v });
+      this.open = k;
+      this.go({ [k]: this.s[k] === v ? '' : v });
     });
+    whenTold(() => this.refresh());
     this.box.addEventListener('click', (e) => this.tap(e));
     $('cat').addEventListener('scroll', () => this.next && $('cat').scrollTop + $('cat').clientHeight > $('cat').scrollHeight - 700 && this.next(), { passive: true });
     window.addEventListener('popstate', () => this.fromAddress());
@@ -97,6 +111,7 @@ export class CatalogueView {
     const a = new URLSearchParams(location.hash.slice(1));
     for (const k of Object.keys(START)) this.s[k] = a.get(k === 'words' ? 'q' : k) || '';
     this.wide = {};
+    this.open = undefined;
     this.look(false);
   }
   /** Something was chosen: a step one can go back from. */
@@ -136,7 +151,7 @@ export class CatalogueView {
   }
   filters() {
     const { s } = this;
-    return [s.lang && `in ${tongue(s.lang)}`, s.who && `by ${this.names.get(s.who) || 'this author'}`, s.lib && `at ${libName(s.lib)}`].filter(Boolean);
+    return [s.sub && `under ${SUBJECTS[s.sub]}`, s.lang && `in ${tongue(s.lang)}`, s.who && `by ${this.names.get(s.who) || 'this author'}`, s.era && `from ${s.era === 'anc' ? '' : 'the '}${ERAS[s.era]}`, s.lib && `at ${libName(s.lib)}`].filter(Boolean);
   }
 
   // ------------------------------------------------------------------ taps
@@ -145,8 +160,8 @@ export class CatalogueView {
     if (!b) return;
     const d = b.dataset;
     if (d.lib) return this.go({ lib: d.lib });
-    if (d.act === 'loose') return (this.loose = true), this.look(false, true);
-    if (d.act === 'free') return this.go({ lang: '', who: '', lib: '', letter: '' });
+    if (d.act === 'loose' || d.act === 'about') return this.look(false, { loose: this.also.loose || d.act === 'loose', about: this.also.about || d.act === 'about' });
+    if (d.act === 'free') return this.go({ lang: '', who: '', sub: '', era: '', lib: '', letter: '' });
     if (d.act === 'again') return this.look(false);
     if (d.act === 'list') return this.askList();
     if (d.act === 'find-list') return this.list(this.box.querySelector('textarea').value);
@@ -177,7 +192,7 @@ export class CatalogueView {
     }
     b.disabled = true;
     const room = MOST - this.batch.jobs.length;
-    const rows = lib === 'list' || lib === 'wikisource' ? (this.whole.get(lib) || []) : (await find({ ...this.query(), lib, loose: this.loose, from: 0, many: MOST * 4 })).rows;
+    const rows = lib === 'list' || lib === 'wikisource' ? (this.whole.get(lib) || []) : (await find({ ...this.query(), ...this.also, lib, from: 0, many: MOST * 4 })).rows;
     const fresh = rows.filter((r) => !this.batch.has(r)).map(sourceOf);
     this.batch.add(rows);
     b.disabled = false;
@@ -193,32 +208,35 @@ export class CatalogueView {
 
   // ------------------------------------------------------------------ looking
   /** how: 'step' (one can go back to where one was), false (the address stands already). */
-  async look(how = 'type', loose = false) {
+  async look(how = 'type', also = {}) {
     const turn = ++this.turn;
     if (this.stop) this.stop.abort();
     const { signal } = (this.stop = new AbortController());
     const now = () => this.turn === turn;
     const { box, s } = this;
-    this.loose = loose;
+    this.also = also; // what beside the words themselves is wanted, too: { loose, about }
     this.next = null;
     this.latest = null;
     this.whole = new Map();
     this.added = new Map();
     if (how) this.keepAddress(how);
     this.show();
-    const q = { ...this.query(), loose };
+    const q = { ...this.query(), ...also };
     const said = !!(q.text || FIELDS.some((k) => q[k]));
+    const chosen = !!(s.lib || s.lang || s.who || s.sub || s.era);
     box.removeAttribute('aria-busy');
-    if (!said && !s.lib) {
-      this.strips({ langs: [], who: [], letters: [] });
+    if (!said && !chosen) {
+      this.strips(NONE);
       this.rows = [];
+      // (what there is to choose from, as soon as the lists are there)
+      setTimeout(() => now() && this.refresh(), 300);
       box.innerHTML = `<p class="is">Free texts, typeset as PDFs</p><ul class="libs">${LIBS.map((l) => `<li><button type="button" data-lib="${l.key}"><b>${esc(l.name)}</b>${counts[l.key] ? `<span class="n">${num(counts[l.key])}</span>` : ''}</button></li>`).join('')}<li><button type="button" data-act="list"><b>A list of titles</b><span class="n">paste it</span></button></li></ul>`;
       return;
     }
     // a link into Wikisource is a book there
     const link = pointed(q.text);
     if (link && link.row) {
-      this.strips({ langs: [], who: [], letters: [] });
+      this.strips(NONE);
       this.rows = [];
       box.innerHTML = this.section('wikisource', 1, [link.row], false);
       return;
@@ -251,7 +269,7 @@ export class CatalogueView {
     if (link) return;
     // (somebody chosen from the lists, or a translator: Wikisource doesn't know them by that)
     const el = $('wiki');
-    if (s.who || s.tr.trim() || !this.wikiWords(q)) {
+    if (s.who || s.sub || s.era || s.tr.trim() || !this.wikiWords(q)) {
       el.remove();
       if (!r.total) box.innerHTML = notes + this.nothing();
       return;
@@ -275,7 +293,7 @@ export class CatalogueView {
   }
   async wiki(q, said, signal, now) {
     const { box, s } = this;
-    this.strips({ langs: s.lang ? [[s.lang, 0]] : [], who: [], letters: [] });
+    this.strips({ ...NONE, langs: s.lang ? [[s.lang, 0]] : [] });
     this.rows = [];
     if (!said) {
       box.innerHTML = this.none('A title or an author, in any language');
@@ -288,7 +306,7 @@ export class CatalogueView {
       const w = await searchTexts({ words: this.wikiWords(q), lang: s.lang, signal });
       if (!now()) return;
       this.whole.set('wikisource', w.rows);
-      this.strips({ langs: [...new Set(w.rows.map((x) => x.lang))].map((l) => [l, 0]), who: [], letters: [] });
+      this.strips({ ...NONE, langs: [...new Set(w.rows.map((x) => x.lang))].map((l) => [l, 0]) });
       box.innerHTML = w.total ? this.section('wikisource', w.total, w.rows, false) : this.nothing();
     } catch (e) {
       if (now() && e.name !== 'AbortError') box.innerHTML = this.none('Wikisource doesn’t answer', 'again', 'Try again');
@@ -299,8 +317,7 @@ export class CatalogueView {
   askList() {
     this.turn++;
     this.next = null;
-    this.strips({ langs: [], who: [], letters: [] });
-    $('strips').children[0].hidden = true;
+    $('strips').hidden = true;
     this.box.innerHTML = `<div class="paste"><textarea aria-label="A list of titles" placeholder="One title to a line, with or without its author" rows="9" spellcheck="false"></textarea><button type="button" class="all" data-act="find-list">Find them</button></div>`;
     const t = this.box.querySelector('textarea');
     t.focus();
@@ -318,8 +335,7 @@ export class CatalogueView {
     Object.assign(s, { ...START, lang: s.lang });
     this.show();
     $('words').blur();
-    this.strips({ langs: s.lang ? [[s.lang, 0]] : [], who: [], letters: [] });
-    $('strips').children[0].hidden = true;
+    $('strips').hidden = true;
     box.setAttribute('aria-busy', 'true');
     const { lines } = await findAll(all, { lang: s.lang });
     if (this.turn !== turn) return;
@@ -346,6 +362,7 @@ export class CatalogueView {
     const out = [];
     if (r.instead) out.push(`<p>Nothing for <q>${esc(q.text || q.title || q.author || q.tr)}</q>, but for <b>${esc(r.instead)}</b></p>`);
     if (r.lang) out.push(`<p>In <b>${esc(tongue(r.lang))}</b></p>`);
+    if (r.about) out.push(`<p><button type="button" data-act="about">${num(r.about)} more on this subject</button></p>`);
     if (r.more) out.push(`<p><button type="button" data-act="loose">${num(r.more)} more with words that only begin like this</button></p>`);
     return out.length ? `<div class="notes">${out.join('')}</div>` : '';
   }
@@ -376,27 +393,52 @@ export class CatalogueView {
     for (const b of this.box.querySelectorAll('[data-row]')) b.setAttribute('aria-checked', String(this.batch.has(this.rows[+b.dataset.row])));
   }
 
-  /** The chips: libraries; languages, people and letters of what was found. */
+  /** The filters: a button for each kind, and the choices of the one that is open. */
   strips(r) {
     this.last = r;
     const { s } = this;
-    const [libs, langs, who, letters] = $('strips').children;
-    const chip = (v, on, text, n = 0) => `<button type="button" data-v="${esc(v)}" aria-pressed="${on}">${esc(text)}${n ? `<small>${num(n)}</small>` : ''}</button>`;
-    const fill = (el, k, all, name) => {
-      let some = this.wide[k] ? all : all.slice(0, CHIPS[k]);
-      const mine = s[k] && !some.some(([x]) => x === s[k]) && (all.find(([x]) => x === s[k]) || [s[k], 0]);
-      if (mine) some = [mine, ...some];
-      // (one alone says nothing if all that was found is theirs; “Goethe 232” of 248 does)
-      el.hidden = !s[k] && (some.length < 2 && !(some.length && some[0][1] && some[0][1] < r.total));
-      el.innerHTML = some.map((x) => chip(x[0], x[0] === s[k], name(x), k === 'who' ? x[1] : 0)).join('') + (all.length > CHIPS[k] ? `<button type="button" class="wide" data-wide="1" aria-expanded="${!!this.wide[k]}">${this.wide[k] ? 'Fewer' : `${num(all.length - CHIPS[k])} more`}</button>` : '');
-    };
-    libs.hidden = !(s.words.trim() || s.lib || FIELDS.some((k) => s[k].trim()));
-    libs.innerHTML = LIBS.map((l) => chip(l.key, l.key === s.lib, l.name)).join('');
-    fill(langs, 'lang', r.langs.filter(([l]) => l), ([l]) => tongue(l));
+    $('strips').hidden = false;
+    const said = s.words.trim() || FIELDS.some((k) => s[k].trim());
     for (const [id, , name] of r.who) this.names.set(id, name);
-    // (one of many by the same name; not when there is only one, or nobody asked for anything yet)
-    fill(who, 'who', s.words.trim() || FIELDS.some((k) => s[k].trim()) ? r.who.filter(([, n], i) => i < 24 && (n > 1 || r.who.length < 9)) : [], ([id, , name]) => name || this.names.get(id) || id);
-    letters.hidden = r.letters.length < 2 && !s.letter;
-    letters.innerHTML = r.letters.map((l) => chip(l, l === s.letter, l.toUpperCase())).join('');
+    const all = {
+      lib: LIBS.map((l) => [l.key, 0]),
+      lang: r.langs.filter(([l]) => l),
+      // (somebody by whom there is only one book needs no filter, unless there are few)
+      who: said ? r.who.filter(([, n], i) => i < 24 && (n > 1 || r.who.length < 9)) : [],
+      sub: r.subs,
+      era: r.eras,
+      letter: r.letters.map((l) => [l, 0]),
+    };
+    const name = { lib: ([k]) => libName(k), lang: ([l]) => tongue(l), who: ([id, , n]) => n || this.names.get(id) || 'This author', sub: ([c]) => SUBJECTS[c], era: ([e]) => ERAS[e], letter: ([l]) => l.toUpperCase() };
+    // (one alone says nothing if all that was found is of it; “Goethe 232” of 248 does)
+    const any = (k) => all[k].length > 1 || (all[k].length === 1 && all[k][0][1] > 0 && all[k][0][1] < r.total);
+    const kinds = Object.keys(KINDS).filter((k) => s[k] || (any(k) && (k !== 'lib' || said || s.lib || s.lang || s.sub || s.era)));
+    $('kinds').hidden = !kinds.length;
+    // what is open: what was opened last; else who wrote it, for a name; what it is about, for a library
+    const first = said ? (any('who') ? 'who' : any('lang') ? 'lang' : '') : s.lib ? (any('sub') ? 'sub' : any('letter') ? 'letter' : '') : '';
+    const k = (this.shown = kinds.includes(this.open) || this.open === '' ? this.open : kinds.includes(first) ? first : '');
+    $('kinds').innerHTML = kinds.map((x) => {
+      const label = s[x] ? name[x](all[x].find(([v]) => v === s[x]) || [s[x], 0]) : KINDS[x];
+      return `<span class="kind"${s[x] ? ' data-set' : ''}><button type="button" data-open="${x}" aria-expanded="${x === k}" aria-controls="choices"${s[x] ? ` aria-label="${KINDS[x]}: ${esc(label)}"` : ''}>${esc(label)}${s[x] ? '' : DOWN}</button>${s[x] ? `<button type="button" class="off" data-off="${x}" aria-label="Any ${KINDS[x].toLowerCase()}" title="Any ${KINDS[x].toLowerCase()}">${ICON.close}</button>` : ''}</span>`;
+    }).join('');
+    const el = $('choices');
+    el.hidden = !k;
+    if (!k) return (el.innerHTML = '');
+    el.setAttribute('aria-label', KINDS[k]);
+    el.dataset.k = k;
+    const most = CHIPS[k];
+    let some = this.wide[k] ? all[k] : all[k].slice(0, most);
+    const mine = s[k] && !some.some(([x]) => x === s[k]) && (all[k].find(([x]) => x === s[k]) || [s[k], 0]);
+    if (mine) some = [mine, ...some];
+    el.innerHTML = some.map((x) => `<button type="button" data-v="${esc(x[0])}" aria-pressed="${x[0] === s[k]}">${esc(name[k](x))}${x[1] ? `<small>${num(x[1])}</small>` : ''}</button>`).join('') + (all[k].length > most ? `<button type="button" class="wide" data-wide="1" aria-expanded="${!!this.wide[k]}">${this.wide[k] ? 'Fewer' : `${num(all[k].length - most)} more`}</button>` : '');
+  }
+  /** Subjects and periods have come: the filters get them, the list stays where it is. */
+  async refresh() {
+    const { turn, s } = this;
+    if ($('strips').hidden || s.lib === 'wikisource') return;
+    const r = await find({ ...this.query(), ...this.also, any: true, from: 0, many: 0 });
+    if (this.turn !== turn || r.lost || $('strips').hidden) return;
+    this.strips(r);
+    if (r.about && !this.box.querySelector('.notes')) this.box.insertAdjacentHTML('afterbegin', this.notes(r, this.query()));
   }
 }

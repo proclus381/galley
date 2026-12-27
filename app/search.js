@@ -1,5 +1,8 @@
 // The page's end of the search in the lists (find-worker.js).
 let worker = null;
+let told = () => {};
+/** Calls back when subjects and periods have arrived, too. */
+export const whenTold = (fn) => (told = fn);
 let count = 0;
 const waiting = new Map();
 const mine = (navigator.languages || []).map((l) => l.slice(0, 2));
@@ -8,6 +11,7 @@ function ask(msg) {
   if (!worker) {
     worker = new Worker(new URL('./find-worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
+      if (data.news === 'told') return told();
       const done = waiting.get(data.id);
       waiting.delete(data.id);
       if (done) done(data);

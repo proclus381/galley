@@ -280,6 +280,59 @@ h1 {
     mask: none;
   }
 }
+/* a filter: its kind, or what was chosen of it, with a way out */
+.kind {
+  flex: none;
+  display: flex;
+  border-radius: 17px;
+  background: var(--fill);
+}
+.strip .kind button {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: none;
+}
+.kind svg {
+  width: 17px;
+  height: 17px;
+  margin-right: -4px;
+  opacity: 0.6;
+  transition: transform 0.2s ease;
+}
+.kind [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.kind:has([aria-expanded='true']) {
+  background: var(--fill2);
+}
+.kind[data-set] {
+  background: var(--fg);
+  color: var(--bg);
+}
+#strips .kind[data-set] > button:first-child {
+  padding-right: 4px;
+}
+#strips .kind .off {
+  padding: 0 9px 0 5px;
+}
+.kind .off svg {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  opacity: 0.8;
+}
+#choices[data-k='letter'] {
+  gap: 2px;
+}
+#choices[data-k='letter'] button {
+  min-width: 34px;
+  padding: 0 8px;
+  background: none;
+}
+#choices[data-k='letter'] button[aria-pressed='true'] {
+  background: var(--fg);
+}
 .strip small {
   margin-left: 6px;
   font-size: 13px;
@@ -289,15 +342,6 @@ h1 {
 .strip .wide {
   background: none;
   color: var(--text2);
-}
-.letters {
-  gap: 2px;
-}
-.letters button {
-  min-width: 34px;
-  padding: 0 8px;
-  text-align: center;
-  background: none;
 }
 .strip button {
   flex: none;

@@ -5,6 +5,7 @@
 // beginning of a word if there is no such word; and, if all that finds nothing, as the word it was probably meant to be. A work that
 // two libraries number alike (Perseus and The Greek Library do) is found by all the titles it has in either.
 import { formsOf, people, person, sound } from './names.js';
+import { ancient, ERAS, erasOf, IDEALISTS } from './subjects.js';
 import { apart, differ, fold, inOrder, letters, slips, volumeOf } from './words.js';
 
 export const LISTS = ['standard', 'gutenberg', 'idealism', 'perseus', 'greeklibrary', 'eulogikon'];
@@ -61,6 +62,7 @@ export class Finder {
     this.numbers = new Map(); // Project Gutenberg's number → row
     this.names = new Map(); // how it sounds → the words of authors' names that do
     this.known = new Set(); // the words of authors' names
+    this.told = false; // are subjects and periods known (tell)
   }
 
   /** lists: { name: its text } */
@@ -129,7 +131,118 @@ export class Finder {
     return this;
   }
   whoOf(r) {
-    return (r.who ??= people(r.author).map((n) => person(n, CLASSIC.has(r.lib))).filter(Boolean));
+    return (r.who ??= people(r.author).map((n) => this.one(n, r)).filter(Boolean));
+  }
+
+  // ---------------------------------------------------------------- what else is known about them
+  /** about: { people, about, headings }: the files of src/data. */
+  tell({ people: names, about, headings }) {
+    this.dates = new Map(); // a name → [born, died, active]
+    this.same = new Map(); // how a name is known (person()) → the lives behind it: Map(born or active → { d, names: Map(folded → books) })
+    const num = (x) => (x === undefined || x === '' ? null : +x);
+    const life = (p) => (p[0] === 'a' ? [num(p[1]), num(p[2]), true] : [num(p[0]), num(p[1]), false]);
+    for (const l of names.trimEnd().split('\n')) {
+      const [name, ...p] = l.split('\t');
+      const d = life(p);
+      if (d[0] !== null || d[1] !== null) this.dates.set(name, d);
+    }
+    this.heads = headings.trimEnd().split('\n').map((h) => ` ${fold(h)} `);
+    let n = 0;
+    for (const l of about.replace(/\n$/, '').split('\n')) {
+      const [more, sub = '', heads = '', other] = l.split('\t');
+      n += +more || 1;
+      const r = this.numbers.get(String(n));
+      if (!r) continue;
+      r.sub = sub;
+      r.heads = heads ? heads.split(' ').map((x) => parseInt(x, 36)) : [];
+      if (other) {
+        const [name, p] = other.split('=');
+        r.other = [name, life(p.split(','))];
+      }
+    }
+    const [from, to] = this.libs.get('gutenberg') || [0, 0];
+    for (let i = from; i < to; i++) for (const name of people(this.rows[i].author)) {
+      const d = this.lifeOf(name, this.rows[i]);
+      if (!d) continue;
+      const k = person(name);
+      const lives = this.same.get(k) || this.same.set(k, new Map()).get(k);
+      const x = lives.get(d[0] ?? d[1]) || lives.set(d[0] ?? d[1], { d, names: new Map(), n: 0 }).get(d[0] ?? d[1]);
+      x.names.set(fold(name), (x.names.get(fold(name)) || 0) + 1);
+      x.n++;
+    }
+    // what a work is, by those that are known; what an author mostly wrote
+    const works = new Map();
+    const wrote = new Map();
+    const twins = new Map(); // how a name is known that several had → their books
+    for (let i = from; i < to; i++) {
+      const r = this.rows[i];
+      r.who = undefined;
+      const [who] = this.whoOf(r);
+      const x = who && this.lives.get(who);
+      r.eras = x ? erasOf(...x.d) : /J/.test(r.sub || '') ? this.printed(r.title) : [];
+      if (r.sub && !works.has(r.id)) works.set(r.id, { sub: r.sub, who });
+      const k = who && person(people(r.author)[0]);
+      if (k && this.same.get(k)?.size > 1) (twins.get(k) || twins.set(k, []).get(k)).push(r);
+      if (who && r.sub) {
+        const w = wrote.get(who) || wrote.set(who, { n: 0, of: new Map() }).get(who);
+        w.n++;
+        for (const c of r.sub) w.of.set(c, (w.of.get(c) || 0) + 1);
+      }
+    }
+    const mostly = (who) => {
+      const w = wrote.get(who);
+      return w ? [...w.of].filter(([, k]) => k >= 0.5 * w.n).map(([c]) => c).join('') : '';
+    };
+    for (const r of this.rows) {
+      if (r.lib === 'gutenberg') continue;
+      // (the same work is by the same man: Hudibras isn't by the Samuel Butler who wrote Erewhon)
+      const same = works.get(r.id);
+      r.who = undefined;
+      if (!CLASSIC.has(r.lib) && people(r.author).length === 1) {
+        const like = same?.who ? null : (twins.get(person(r.author)) || []).find((y) => y.main.startsWith(r.main) || r.main.startsWith(y.main));
+        if (same?.who || like) r.who = [same?.who || this.whoOf(like)[0]];
+      }
+      const [who] = this.whoOf(r);
+      const x = who && this.lives.get(who);
+      if (CLASSIC.has(r.lib)) {
+        const a = ancient(r.author);
+        r.sub = a.sub || (x ? mostly(who) : '');
+        r.eras = a.eras[0] === 'med' || !x ? a.eras : erasOf(...x.d);
+        continue;
+      }
+      r.eras = x ? erasOf(...x.d) : [];
+      r.sub = same?.sub || (r.lib === 'idealism' ? (IDEALISTS.test(r.author) ? 'h' : '') : r.main === 'poetry' ? 'p' : r.main === 'short fiction' ? 's' : mostly(who));
+    }
+    this.told = true;
+    return this;
+  }
+  lives = new Map(); // a person, as whoOf names them → their life
+  lifeOf(name, r) {
+    return r.other && r.other[0] === name ? r.other[1] : this.dates.get(name) || null;
+  }
+  /** Who a name is. Several of one name are told apart by when they lived: the two Samuel Butlers. */
+  one(name, r) {
+    const k = person(name, CLASSIC.has(r.lib));
+    const lives = k && this.same && this.same.get(k);
+    if (!lives) return k;
+    const own = r.lib === 'gutenberg' && this.lifeOf(name, r);
+    let at = own ? own[0] ?? own[1] : null;
+    if (at === null) {
+      // (from a library that doesn't tell: whoever has the name, or the most books by a name that may be the same)
+      const f = fold(name);
+      const [first] = f.split(' ');
+      const fits = [...lives].map(([b, x]) => [b, x.names.has(f) ? 2 : [...x.names.keys()].some((y) => ((z) => z === first || z.length === 1 || first.length === 1 || sound(z) === sound(first))(y.split(' ')[0])) ? 1 : 0, x.n]).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+      if (!fits.length) return `${k} ${f}`;
+      at = fits[0][0];
+    }
+    const id = lives.size > 1 ? `${k} ${at}` : k;
+    if (!this.lives.has(id)) this.lives.set(id, lives.get(at));
+    return id;
+  }
+  /** “The Atlantic Monthly, February, 1860”: when a magazine came out. */
+  printed(title) {
+    const y = +(title.match(/\b1[5-9]\d\d\b/) || [0])[0];
+    return y ? erasOf(y, y, true) : [];
   }
 
   // ---------------------------------------------------------------- words
@@ -157,8 +270,10 @@ export class Finder {
   }
 
   /**
-   * q: { text (as typed), title, author, tr, exact, not (the fields), lib, lang, who (person()), letter, sort, one, loose, from, many }
-   * → { total, rows, groups, langs, who, more (with words that only begin like it), instead (what was looked for instead), lang }
+   * q: { text (as typed), title, author, tr, exact, not (the fields), lib, lang, who (whoOf), sub, era (subjects.js), letter, sort, one, from,
+   *      many, any (if nothing is asked for: all there is), loose (with words that only begin like it), about (with those that are about it) }
+   * → { total, rows or groups, langs, who, subs, eras, letters, more, about (how many of those there would be), instead (what was looked for
+   *     instead), lang, told (are subjects and periods known yet) }
    */
   find(q) {
     const p = pointed(q.text || '');
@@ -169,6 +284,9 @@ export class Finder {
     let got = this.match(want, q);
     let instead = null;
     let lang = null;
+    // (“german philosophy”, “whaling”: what no title says, the subject headings do)
+    const about = this.told && want.words && !want.title && !want.author && !want.tr && !want.phrases.length ? this.concerned(want, q, got) : [];
+    if (!got.whole.length && !got.loose.length && about.length) got = { ...got, whole: about };
     if (!got.whole.length && !got.loose.length && !direct) {
       const words = want.words.split(' ').filter(Boolean);
       // (“les miserables french”)
@@ -192,10 +310,11 @@ export class Finder {
     // whole words are what was asked for; what only begins like it is a tap away, unless it is most of it (somebody is still typing)
     const { whole, loose } = got;
     const all = q.loose || !whole.length || (!got.name && whole.length < 0.2 * (whole.length + loose.length));
-    const hits = all ? whole.concat(loose) : whole;
+    let hits = all ? whole.concat(loose) : whole.slice();
+    if (q.about && whole !== about) hits = hits.concat(about);
     if (direct && !hits.some(([, r]) => r === direct)) hits.push([1e6, direct]);
     else if (direct) hits.find(([, r]) => r === direct)[0] = 1e6;
-    return { ...this.give(hits, q, lang), more: all ? 0 : this.kept(loose, q).length, instead, lang };
+    return { ...this.give(hits, q, lang), more: all ? 0 : this.kept(loose, q).length, about: q.about || whole === about ? 0 : this.kept(about, q).length, instead, lang };
   }
   row(lib, key) {
     const [a, b] = this.libs.get(lib) || [0, 0];
@@ -219,7 +338,7 @@ export class Finder {
     const titled = [...plain, ...split(want.title)];
     const said = inOrder(want.title || want.words);
     const nothing = !terms.length && !want.phrases.length;
-    if (nothing && !q.lib && !q.lang && !q.who) return { whole, loose, name };
+    if (nothing && !q.any && !q.lib && !q.lang && !q.who && !q.sub && !q.era) return { whole, loose, name };
     const [from, to] = q.lib ? this.libs.get(q.lib) || [0, 0] : [0, this.rows.length];
     for (let i = from; i < to; i++) {
       const r = this.rows[i];
@@ -252,7 +371,7 @@ export class Finder {
       const n = plain.length;
       const theirs = n > 0 && by >= n;
       // (theirs, before what is about them; but Emma is Jane Austen's, not Emma Goldman's)
-      if (theirs) s += terms.some((t) => t.ways.some((w) => r.last.includes(` ${w} `))) ? 110 : 30;
+      if (theirs) s += (terms.some((t) => t.ways.some((w) => r.last.includes(` ${w} `))) ? 110 : 30) + (n > 1 && (r.named ??= people(r.author).map((x) => ` ${fold(x)} `)).some((x) => terms.every((t) => t.ways.some((w) => x.includes(` ${w} `)))) ? 25 : 0); // (one John Smith, not a John and a Smith)
       if (titled.length && !(theirs && !want.title)) {
         // how much of the title was said
         const w = r.main.split(' ');
@@ -268,11 +387,37 @@ export class Finder {
     return { whole, loose, name };
   }
 
+  /** Books whose subject headings have the words, or the headings some and the title the rest. */
+  concerned(want, q, got) {
+    const small = new Set(['history', 'fiction']);
+    const words = want.words.split(' ').filter((w) => w.length > 2 && !SMALL.has(w));
+    if (!words.length || words.every((w) => small.has(w))) return [];
+    const there = new Set([...got.whole, ...got.loose].map((x) => x[1]));
+    const terms = words.map((w) => {
+      const ways = [...this.ways(w), `${w}s`, ...(w.length > 4 && w.endsWith('s') ? [w.slice(0, -1)] : [])].map((x) => ` ${x} `);
+      const flags = new Uint8Array(this.heads.length);
+      for (let i = 0; i < flags.length; i++) for (const x of ways) if (this.heads[i].includes(x)) { flags[i] = 1; break; }
+      return { ways, flags };
+    });
+    const out = [];
+    const [from, to] = q.lib ? this.libs.get(q.lib) || [0, 0] : [0, this.rows.length];
+    for (let i = from; i < to; i++) {
+      const r = this.rows[i];
+      if (!r.heads || there.has(r) || want.not.some((x) => r.s.includes(` ${x} `))) continue;
+      let heads = 0;
+      if (!terms.every((t) => (r.heads.some((h) => t.flags[h]) ? ++heads : t.ways.some((x) => r.s.includes(x))))) continue;
+      if (!heads) continue;
+      const one = r.heads.some((h) => terms.every((t) => t.flags[h]));
+      out.push([r.fame + (one ? 40 : 0), r]);
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------- slips of the pen
   /** What the words of one field were probably meant to be, or null. */
   meant(want, field, q) {
     const words = want[field].split(' ').filter(Boolean);
-    const anywhere = { ...q, lang: null, lib: null, who: null, letter: null, loose: true };
+    const anywhere = { ...q, lang: null, lib: null, who: null, sub: null, era: null, letter: null, loose: true };
     const count = (ws) => {
       const g = this.match({ ...want, [field]: ws.join(' ') }, anywhere);
       return g.whole.length + g.loose.length;
@@ -326,13 +471,20 @@ export class Finder {
 
   // ---------------------------------------------------------------- giving it out
   letterOf(r) {
+    return (r.letter ??= this.initial(r));
+  }
+  initial(r) {
     const who = people(r.author)[0] || '';
     const w = fold(who.replace(/\s+(?:of|the)\s.*$/i, '')).split(' ').filter(Boolean);
     const c = (w[/\s(?:of|the)\s/i.test(who) ? 0 : w.length - 1] || '')[0] || '';
     return /[a-z]/.test(c) ? c : '';
   }
-  kept(hits, q, but = '') {
-    return hits.filter(([, r]) => (but === 'lang' || !q.lang || r.lang === q.lang) && (but === 'who' || !q.who || this.whoOf(r).includes(q.who)) && (but === 'letter' || !q.letter || this.letterOf(r) === q.letter));
+  /** What was chosen and a row is not: a bit for each kind. */
+  missing(r, q) {
+    return (q.lang && r.lang !== q.lang ? 1 : 0) | (q.who && !this.whoOf(r).includes(q.who) ? 2 : 0) | (q.letter && this.letterOf(r) !== q.letter ? 4 : 0) | (q.sub && !(r.sub || '').includes(q.sub) ? 8 : 0) | (q.era && !(r.eras || []).includes(q.era) ? 16 : 0);
+  }
+  kept(hits, q) {
+    return q.lang || q.who || q.letter || q.sub || q.era ? hits.filter(([, r]) => !this.missing(r, q)) : hits;
   }
   /** Each work once for a language and volume: the first of them. */
   static once(hits) {
@@ -343,17 +495,32 @@ export class Finder {
     });
   }
 
-  give(hits, { lib = null, lang = null, who = null, letter = null, sort = '', one = false, from = 0, many = 60, mine = [], ...rest }, read = null) {
-    const q = { lang: lang || read, who, letter };
-    const count = (list, of) => {
+  give(hits, { lib = null, lang = null, who = null, letter = null, sub = null, era = null, sort = '', one = false, from = 0, many = 60, mine = [], ...rest }, read = null) {
+    const q = { lang: lang || read, who, letter, sub, era };
+    // what there is of each kind, given all that was chosen of the others
+    const counts = [new Map(), new Map(), new Map(), new Map(), new Map()];
+    const add = (m, x) => m.set(x, (m.get(x) || 0) + 1);
+    let list = [];
+    const by = [];
+    for (const h of hits) {
+      const r = h[1];
+      const no = this.missing(r, q);
+      if (!no) list.push(h);
+      if (!(no & ~1)) add(counts[0], r.lang);
+      if (!(no & ~2)) by.push(h);
+      if (!(no & ~4)) add(counts[2], this.letterOf(r));
+      if (!(no & ~8)) for (const c of r.sub || '') add(counts[3], c);
+      if (!(no & ~16)) for (const e of r.eras || []) add(counts[4], e);
+    }
+    const count = (some, of) => {
       const m = new Map();
-      for (const [, r] of list) for (const x of of(r)) m.set(x, (m.get(x) || 0) + 1);
+      for (const [, r] of some) for (const x of of(r)) add(m, x);
       return m;
     };
-    const langs = [...count(this.kept(hits, q, 'lang'), (r) => [r.lang])].sort((a, b) => b[1] - a[1]);
+    const most = (m) => [...m].sort((a, b) => b[1] - a[1]);
+    const langs = most(counts[0]);
     // people: by the name most of the lists give them; those who were asked for by name before others
     const names = new Map();
-    const by = this.kept(hits, q, 'who');
     const asked = fold(`${rest.text || ''} ${rest.author || ''}`).split(' ').flatMap((w) => (w.length > 2 ? this.ways(w) : []));
     for (const [, r] of by) {
       const ids = this.whoOf(r);
@@ -367,7 +534,12 @@ export class Finder {
       .sort((a, b) => b[3] - a[3] || b[1] - a[1])
       .slice(0, 40)
       .map((x) => x.slice(0, 3));
-    let list = this.kept(hits, q);
+    // (two of one name: with the years they lived)
+    const called = count(persons.map((x) => [0, x]), (x) => [x[2]]);
+    for (const x of persons) {
+      const d = called.get(x[2]) > 1 && this.lives.get(x[0])?.d;
+      if (d) x[2] += ` ${d[2] ? 'c. ' : ''}${[d[0], d[1]].map((y) => (y === null ? '' : y < 0 ? `${-y} BC` : y)).join('–')}`;
+    }
     const extra = (r) => FIRST[r.lib] + (mine.includes(r.lang) ? 5 : 0);
     const title = (r) => (r.sortTitle ??= inOrder(r.aka ? fold(r.aka) : r.t));
     const last = (r) => (r.sortName ??= ((w) => (w ? `${this.letterOf(r) || '~'}${/\s(?:of|the)\s/i.test(people(r.author)[0] || '') ? w : w.split(' ').reverse().join(' ')}` : '~~'))(fold(people(r.author)[0] || '')));
@@ -384,7 +556,7 @@ export class Finder {
       for (const [, r] of list) alike.set(looks(r), (alike.get(looks(r)) || 0) + 1);
       return some.map(([, r]) => ({ lib: r.lib, title: r.title, author: r.author, lang: r.lang, key: r.key, more: r.more, ...(r.aka && fold(r.aka) !== r.m && { aka: r.aka }), ...(r.lib === 'gutenberg' && alike.get(looks(r)) > 1 && { no: r.key.split(' ', 1)[0] }) }));
     };
-    const result = { total: list.length, langs, who: persons, letters: !said && lib ? [...count(this.kept(hits, q, 'letter'), (r) => [this.letterOf(r)]).keys()].filter(Boolean).sort() : [] };
+    const result = { total: list.length, langs, who: persons, subs: most(counts[3]), eras: Object.keys(ERAS).filter((e) => counts[4].has(e)).map((e) => [e, counts[4].get(e)]), letters: !said && lib ? [...counts[2].keys()].filter(Boolean).sort() : [], told: this.told };
     if (lib || rest.flat) return { ...result, rows: out(list.slice(from, from + many)) };
     const groups = new Map();
     for (const x of list) (groups.get(x[1].lib) || groups.set(x[1].lib, []).get(x[1].lib)).push(x);
