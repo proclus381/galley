@@ -1,0 +1,18 @@
+Galley
+Copyright (C) 2026 proclus381
+
+Galley is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License,
+version 3, as published by the Free Software Foundation. The licence is in the file LICENSE.
+
+Galley is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+
+These parts come from others and keep their own licences:
+
+  vendor/pdfjs        PDF.js, Apache License 2.0 (vendor/pdfjs/LICENSE)
+  fonts               the interface's typefaces, SIL Open Font License 1.1 (fonts/LICENSE-*.txt)
+  assets/type         the books' typefaces, word division and scenes.txt: see assets/type/LICENSES.txt
+  assets/catalogue    lists made from what the libraries publish: see assets/catalogue/README.txt
+
+Books fetched with Galley are not part of it and stand under the terms their files name.

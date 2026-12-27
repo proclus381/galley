@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Galley</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Texts from free libraries, typeset as books: pick as many as you like and download them as PDFs." />
+    <meta name="theme-color" content="#e6e3db" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1916" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <link rel="preload" href="fonts/folio-serif.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app/main.js"></script>
+  </head>
+  <body>
+    <main id="cat">
+      <header>
+        <h1>Galley</h1>
+        <label class="find" data-icon="loupe"
+          ><input type="search" id="words" aria-label="Search free libraries" placeholder="Title or author" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" /><button type="button" class="x" aria-label="Clear" title="Clear" data-icon="close" hidden></button
+        ></label>
+      </header>
+      <div id="strips">
+        <div class="strip" data-k="lib" role="group" aria-label="Library" hidden></div>
+        <div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div>
+      </div>
+      <div id="found"></div>
+    </main>
+
+    <aside id="batch" aria-label="Batch">
+      <button type="button" id="bar" aria-label="Show the batch"><i></i></button>
+      <header>
+        <h2 id="n" aria-live="polite">No books yet</h2>
+        <button type="button" class="ib" id="clear" aria-label="Empty the batch" title="Empty the batch" data-icon="trash" hidden></button>
+      </header>
+      <button type="button" id="how" title="Style" data-icon="type" hidden><span>Best for each</span></button>
+      <ul id="jobs"></ul>
+      <footer>
+        <div id="note" aria-live="polite"></div>
+        <div id="to" hidden>
+          <div class="seg" role="radiogroup" aria-label="Save as">
+            <button type="button" role="radio" data-to="zip" aria-checked="true"><span>ZIP</span></button>
+            <button type="button" role="radio" data-to="folder" aria-checked="false" data-icon="folder"><span>Folder</span></button>
+          </div>
+          <div class="line"><span>A folder for each author</span><button type="button" class="switch" id="by-author" role="switch" aria-checked="false" aria-label="A folder for each author"></button></div>
+        </div>
+        <button type="button" id="go" hidden></button>
+      </footer>
+    </aside>
+
+    <dialog id="style" aria-label="Style">
+      <div class="proof">
+        <div id="which">
+          <button type="button" class="ib" data-go="back" aria-label="The book before" title="The book before" data-icon="left"></button>
+          <span><b></b><small></small></span>
+          <button type="button" class="ib" data-go="next" aria-label="The next book" title="The next book" data-icon="right"></button>
+        </div>
+        <div id="pages"></div>
+      </div>
+      <div class="how">
+        <header>
+          <h2>Style</h2>
+          <button type="button" class="ib" id="own" aria-label="The style as it came" title="The style as it came" data-icon="reset" hidden></button>
+          <button type="button" class="ib" data-go="close" aria-label="Close" title="Close" data-icon="close" autofocus></button>
+        </header>
+        <div id="controls"></div>
+      </div>
+    </dialog>
+
+    <div id="toast" role="status"></div>
+    <noscript>Galley needs JavaScript.</noscript>
+  </body>
+</html>

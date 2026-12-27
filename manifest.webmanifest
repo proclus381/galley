@@ -1,0 +1,17 @@
+{
+  "name": "Galley",
+  "short_name": "Galley",
+  "description": "Texts from free libraries, typeset as books: pick as many as you like and download them as PDFs.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e6e3db",
+  "theme_color": "#e6e3db",
+  "categories": ["books", "education", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
