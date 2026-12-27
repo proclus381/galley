@@ -3,11 +3,11 @@
 // and when it says it is busy everybody waits as long as it asks. (js/catalogue.js needs to know nothing of it.)
 import { gone, sleep } from './clock.js';
 
-// many: requests under way at once; gap: ms between two; tries: again after "busy"; rest: don't ask at all for so long after it (the
+// many: requests under way at once (quick: of a search somebody waits for); gap: ms between two; tries: again after "busy"; rest: don't ask at all for so long after it (the
 // catalogue has a mirror to go to then)
 const DOORS = [
   [/(?:^|\.)archive\.org$/, { many: 3, gap: 150, tries: 4 }],
-  [/\.wikisource\.org$/, { many: 1, gap: 100, tries: 5 }],
+  [/\.wikisource\.org$/, { many: 1, quick: 4, gap: 60, tries: 5 }],
   [/^raw\.githubusercontent\.com$/, { many: 6, gap: 25, rest: 60e3 }],
   [/^api\.github\.com$/, { many: 1, gap: 100, rest: 15 * 60e3 }],
   [/(?:^|\.)jsdelivr\.net$/, { many: 6, gap: 25, tries: 2 }],
@@ -77,7 +77,7 @@ class Door {
   /** Wait for a turn. first: somebody is looking at the screen for it (a search). */
   async enter(first, signal) {
     if (signal && signal.aborted) throw gone();
-    if (this.inside >= this.many)
+    if (this.inside >= ((first && this.quick) || this.many))
       await new Promise((ok, no) => {
         const me = { ok };
         const leave = () => {
@@ -105,7 +105,7 @@ class Door {
     }
   }
   leave() {
-    const next = this.line.shift();
+    const next = this.inside <= this.many && this.line.shift();
     if (next) next.ok();
     else this.inside--;
   }
@@ -129,7 +129,7 @@ window.fetch = async (input, init = {}) => {
   if (!doors.has(found)) doors.set(found, new Door(found[1]));
   const door = doors.get(found);
   const { signal } = init;
-  const first = /[?&](?:list=search|ppprop=disambiguation)\b/.test(url.href);
+  const first = /[?&]generator=search\b/.test(url.href);
   for (let n = 0; ; n++) {
     if (door.rest && Date.now() < door.shut) return new Response('', { status: 429 });
     let r = null;

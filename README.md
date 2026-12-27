@@ -8,6 +8,9 @@ Search Project Gutenberg, Standard Ebooks, Wikisource, the Idealism Edition, Per
 want, choose a style by looking at proofs of your own books, and get the PDFs in a folder or as a ZIP. In Chrome, Edge or Safari it can
 be installed as an app.
 
+Searching: by title, author or translator, in any spelling (Tolstoi, Dostoevskii, Ὅμηρος); `"exact words"`, `-without`,
+`author:homer`, `tr:pope`; a number of Project Gutenberg's or a link to a book; or paste a whole list of titles.
+
 There is no server behind it. The texts go from the libraries straight to your browser, which sets them; what you search in the lists
 stays with you, only Wikisource is asked directly.
 

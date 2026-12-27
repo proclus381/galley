@@ -18,14 +18,32 @@
   <body>
     <main id="cat">
       <header>
-        <h1>Galley</h1>
+        <h1><button type="button" id="home" title="To the beginning">Galley</button></h1>
         <label class="find" data-icon="loupe"
           ><input type="search" id="words" aria-label="Search free libraries" placeholder="Title or author" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" /><button type="button" class="x" aria-label="Clear" title="Clear" data-icon="close" hidden></button
         ></label>
+        <button type="button" class="ib" id="more" aria-label="Advanced search" title="Advanced search" aria-expanded="false" aria-controls="fields">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7.5h8.6M17.4 7.5H20M4 16.5h2.6M11.4 16.5H20" /><circle cx="15" cy="7.5" r="2.4" /><circle cx="9" cy="16.5" r="2.4" /></svg>
+        </button>
       </header>
+      <div id="fields" role="search" aria-label="Advanced search" hidden>
+        <label><span>Title</span><input type="text" data-f="title" autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+        <label><span>Author</span><input type="text" data-f="author" autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+        <label><span>Translator</span><input type="text" data-f="tr" autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+        <label><span>Exact words</span><input type="text" data-f="exact" autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+        <label><span>Without</span><input type="text" data-f="not" autocomplete="off" spellcheck="false" enterkeyhint="search" /></label>
+        <div class="seg" id="sort" role="radiogroup" aria-label="Order">
+          <button type="button" role="radio" data-sort="" aria-checked="true">Best first</button>
+          <button type="button" role="radio" data-sort="author" aria-checked="false">Author</button>
+          <button type="button" role="radio" data-sort="title" aria-checked="false">Title</button>
+        </div>
+        <div class="line"><span>Each work only once</span><button type="button" class="switch" id="one" role="switch" aria-checked="false" aria-label="Each work only once"></button></div>
+      </div>
       <div id="strips">
         <div class="strip" data-k="lib" role="group" aria-label="Library" hidden></div>
         <div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div>
+        <div class="strip" data-k="who" role="group" aria-label="Author" hidden></div>
+        <div class="strip letters" data-k="letter" role="group" aria-label="Author’s first letter" hidden></div>
       </div>
       <div id="found"></div>
     </main>

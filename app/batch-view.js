@@ -2,6 +2,7 @@
 import { ICON } from '../js/icons.js';
 import { $, esc } from '../js/ui-common.js';
 import { REASONS } from './batch.js';
+import { libName, tongue } from './libraries.js';
 import { CAN_PICK, handOver, saveZip } from './save.js';
 
 const num = (n) => n.toLocaleString('en');
@@ -16,14 +17,16 @@ export class BatchView {
     this.list = $('jobs');
     this.els = new Map();
     this.dirty = new Set();
+    this.same = new Map(); // how many of the batch have a title
     this.zipping = null;
     this.list.addEventListener('click', (e) => this.tap(e));
     $('go').addEventListener('click', () => this.go());
     $('clear').addEventListener('click', () => this.sure());
     $('bar').addEventListener('click', () => document.body.toggleAttribute('data-open'));
     $('note').addEventListener('click', (e) => {
-      const { again } = e.target.closest('button')?.dataset || {};
+      const { again, save } = e.target.closest('button')?.dataset || {};
       if (again) this.start(() => this.batch.again(again));
+      if (save) this.save();
     });
     $('to').addEventListener('click', async (e) => {
       const b = e.target.closest('button');
@@ -61,6 +64,8 @@ export class BatchView {
     const here = new Set(jobs.map((j) => j.id));
     for (const [id, el] of this.els) if (!here.has(id)) el.remove(), this.els.delete(id);
     const fresh = document.createDocumentFragment();
+    this.same = new Map();
+    for (const { row } of jobs) this.same.set(row.title, (this.same.get(row.title) || 0) + 1);
     for (const j of jobs) {
       if (!this.els.has(j.id)) {
         const el = document.createElement('li');
@@ -78,12 +83,15 @@ export class BatchView {
     const el = this.els.get(job.id);
     if (!el || !this.batch.byId.has(job.id)) return;
     const [book, act] = el.children;
+    const { row } = job;
+    // (three times “Crito”: whose, in what language, and from where)
+    const about = [row.author || job.by, tongue(row.lang), this.same.get(row.title) > 1 && libName(row.lib)].filter(Boolean).join(' · ');
     const said = {
-      wait: job.retry > Date.now() ? 'Again in a moment' : job.row.author,
-      fetch: 'Fetching',
-      ready: 'Fetched',
-      set: 'Setting',
-      done: `${num(job.pages || 0)} pages`,
+      wait: job.retry > Date.now() ? 'Again in a moment' : about,
+      fetch: 'Downloading',
+      ready: 'Downloaded',
+      set: 'Typesetting',
+      done: `${num(job.pages || 0)} pages · ${about}`,
       fail: REASONS[job.why] || REASONS.set,
     }[job.state];
     if (el.dataset.state !== job.state) {
@@ -93,10 +101,11 @@ export class BatchView {
       act.title = name;
       act.setAttribute('aria-label', `${name}: ${job.row.title}`);
       book.disabled = job.state !== 'done';
-      book.title = job.state === 'done' ? 'Open' : '';
+      book.setAttribute('aria-label', `${job.state === 'done' ? 'Open ' : ''}${job.row.title}`);
     }
     const small = book.querySelector('small');
     if (small.textContent !== (said || '')) small.textContent = said || '';
+    book.title = `${row.title}\n${[row.author || job.by, row.more, tongue(row.lang), libName(row.lib)].filter(Boolean).join(' · ')}`;
     // (fetched: the sheet is there; set: it fills with lines)
     el.style.setProperty('--p', job.state === 'done' ? 1 : job.state === 'set' ? Math.max(0.04, job.p || 0).toFixed(2) : 0);
     el.style.setProperty('--f', job.state === 'fetch' ? (job.p || 0).toFixed(2) : job.state === 'wait' ? 0 : 1);
@@ -117,11 +126,13 @@ export class BatchView {
     zip.parentElement.hidden = !CAN_PICK;
     zip.setAttribute('aria-checked', String(batch.zipped));
     folder.setAttribute('aria-checked', String(!batch.zipped));
-    folder.querySelector('span').textContent = batch.dir ? batch.dir.name : 'Folder';
+    folder.querySelector('span').textContent = batch.dir ? batch.dir.name : batch.zipped ? 'Folder' : 'Choose a folder';
     $('by-author').setAttribute('aria-checked', String(batch.byAuthor));
     for (const b of $('to').querySelectorAll('button')) b.disabled = !!run;
     // what there is to say
     const say = [];
+    // (one large book mustn't keep the others back)
+    if (run && c.kept && c.kept < c.all && this.zipping == null) say.push(`<span>${num(c.kept)} ready</span><button type="button" data-save="1">Save as ZIP</button>`);
     if (halt) say.push(`<span class="bad">${FOLIO}${REASONS[halt]}</span>`);
     if (!run && c.fail) say.push(`<span>${num(c.fail)} didn’t work</span><button type="button" data-again="fail">Try again</button>`);
     if (!run && c.stale) say.push(`<span>${num(c.stale)} in another style</span><button type="button" data-again="stale">Set again</button>`);
@@ -139,7 +150,7 @@ export class BatchView {
       const min = Math.ceil((left * each) / 60e3);
       text = `${num(c.done + c.fail)} of ${num(c.all)}${each ? ` · ${min < 60 ? `${min} min` : `${Math.round(min / 60)} h`}` : ''}`;
       p = (c.done + c.fail) / c.all;
-    } else if (c.wait) text = halt ? 'Go on' : `Set ${books(c.wait)}`;
+    } else if (c.wait) text = halt ? 'Go on' : `Make ${num(c.wait)} ${c.wait === 1 ? 'PDF' : 'PDFs'}`;
     else if (c.kept) text = `Save ZIP · ${mb(c.size)}`;
     go.hidden = !text;
     go.disabled = this.zipping != null;
@@ -163,7 +174,12 @@ export class BatchView {
     if (batch.run) return batch.stop();
     const c = batch.count();
     if (c.wait) return this.start(() => batch.start());
-    if (!c.kept) return;
+    if (c.kept) this.save();
+  }
+
+  async save() {
+    const { batch } = this;
+    if (this.zipping != null) return;
     this.zipping = 0;
     this.foot();
     try {
