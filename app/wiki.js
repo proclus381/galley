@@ -1,7 +1,7 @@
 // Wikisource's search. A wiki answers with whatever mentions the words; kept is what bears them in its title or its author's name, and
 // is a text: no list of editions, no single chapter, no encyclopaedia because one of its articles fits.
-import { formsOf, sound } from './names.js';
-import { fold } from './words.js';
+import { formsOf, sound } from '../js/find/names.js';
+import { fold } from '../js/find/words.js';
 
 const LIST = /disambigua|homonymie|begriffsklärung|desambigua|неоднозначност|פירושונים|توضيح|^[^:]+:(?:versions? pages|translations? pages|thema|liste?n?|traductions multiples|éditions multiples)$/i;
 const AUTHOR = /\|\s*(?:override[_-]author|author|autor|auteur|autore|auctor|nome e cognome dell['’]autore|verfasser)\s*=\s*([^|\n}]+)/i;

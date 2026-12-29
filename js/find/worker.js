@@ -1,10 +1,10 @@
-// The search (find.js), out of the way of the page.   in: { id, ask: 'find' | 'list', q, lines }   out: { id, ...result | lost }
-import { Finder, LISTS } from './find.js';
+// The search (texts.js), out of the way of the page.   in: { id, ask: 'find' | 'list', q, lines }   out: { id, ...result | lost }
+import { Finder, LISTS } from './texts.js';
 
 let ready = null;
 let more = null;
 const get = async (n) => {
-  const r = await fetch(new URL(`../data/${n}.txt`, import.meta.url));
+  const r = await fetch(new URL(`../../assets/about/${n}.txt`, import.meta.url));
   if (!r.ok) throw new Error(`${n}: ${r.status}`);
   return r.text();
 };
@@ -17,7 +17,7 @@ function tell(f) {
 }
 function open() {
   return (ready ??= Promise.allSettled(LISTS.map(async (n) => {
-    const r = await fetch(new URL(`../assets/catalogue/${n}.txt`, import.meta.url));
+    const r = await fetch(new URL(`../../assets/catalogue/${n}.txt`, import.meta.url));
     if (!r.ok) throw new Error(`${n}: ${r.status}`);
     return [n, await r.text()];
   })).then((got) => {

@@ -340,7 +340,7 @@ export class Book {
   /** Chinese: a line may end after any sign, but for some. */
   signs(out, text, style, lang, at, hyph) {
     const { type } = this;
-    for (const m of text.matchAll(/[\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]|[\ud840-\ud888][\udc00-\udfff]|[“”‘’…—·]+|[^\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\ud840-\ud888“”‘’…—·]+/gu)) {
+    for (const m of text.matchAll(/[\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{323ff}]|[“”‘’…—·]+|[^\u2e80-\u9fff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\u{20000}-\u{323ff}“”‘’…—·]+/gu)) {
       const t = m[0];
       const last = out[out.length - 1];
       const own = isHan(t.codePointAt(0)) || /[“”‘’…—·]/.test(t);

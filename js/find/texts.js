@@ -1,12 +1,29 @@
-// Galley's search in the libraries' lists. All of it happens on the device (find-worker.js); nothing here knows about a page, so it
-// can be measured by itself (test/search.mjs).
+// The search in the libraries' lists, Folio's and Galley's. All of it happens on the device (worker.js); nothing here knows about a
+// page, so it can be measured by itself (galley/test/search.mjs).
 //
 // A word is looked for as a whole word, in the title, the author and the translator; in the ways its name is spelt (names.js); as the
 // beginning of a word if there is no such word; and, if all that finds nothing, as the word it was probably meant to be. A work that
 // two libraries number alike (Perseus and The Greek Library do) is found by all the titles it has in either.
-import { formsOf, people, person, sound } from './names.js';
+import { formsOf, people as peopleOf, person as personOf, sound } from './names.js';
 import { ancient, ERAS, erasOf, IDEALISTS } from './subjects.js';
 import { apart, differ, fold, inOrder, letters, slips, volumeOf } from './words.js';
+
+/** Asked the same thing again and again (89,000 texts, by a quarter as many authors): once is enough. */
+const memo = (fn) => {
+  let had = new Map();
+  const ask = (x) => {
+    let y = had.get(x);
+    if (y === undefined) had.set(x, (y = fn(x)));
+    return y;
+  };
+  ask.forget = () => (had = new Map());
+  return ask;
+};
+const people = memo(peopleOf);
+const [anyone, ancients] = [memo((name) => personOf(name)), memo((name) => personOf(name, true))];
+const person = (name, classic = false) => (classic ? ancients : anyone)(name);
+const folded = memo(fold); // (of authors)
+const forgetNames = () => [people, anyone, ancients, folded].forEach((f) => f.forget());
 
 export const LISTS = ['standard', 'gutenberg', 'idealism', 'perseus', 'greeklibrary', 'eulogikon'];
 const CLASSIC = new Set(['perseus', 'greeklibrary', 'eulogikon']);
@@ -75,7 +92,7 @@ export class Finder {
         if (!line) continue;
         const [title, by, lang, key, more = ''] = line.split('\t');
         const author = by.replace(/\s*\($/, '');
-        const r = { lib, title, author, lang, key, more, t: fold(title), a: fold(author), m: fold(more) };
+        const r = { lib, title, author, lang, key, more, t: fold(title), a: folded(author), m: more ? folded(more) : '' };
         if (lib === 'perseus' || lib === 'greeklibrary') {
           const w = /((?:tlg|phi|stoa)\w+)\/((?:tlg|phi|stoa|abo)\w+)/.exec(key);
           if (w) {
@@ -118,6 +135,9 @@ export class Finder {
       r.i1 = r.t.length + 3;
       r.i2 = r.i1 + r.a.length + 3;
       r.i3 = r.i2 + r.m.length + 3;
+      // (the same letters are not kept twice)
+      r.t = r.s.slice(1, r.i1 - 2);
+      r.m = r.m && r.s.slice(r.i2 + 1, r.i3 - 2);
     }
     // (a work many have, that was among the first to be typed, or that somebody took more care with, is a work many want)
     for (const r of this.rows) {
@@ -128,6 +148,7 @@ export class Finder {
       const k = sound(w);
       if (k.length > 3) this.names.get(k)?.push(w) || this.names.set(k, [w]);
     }
+    forgetNames();
     return this;
   }
   whoOf(r) {
@@ -135,7 +156,7 @@ export class Finder {
   }
 
   // ---------------------------------------------------------------- what else is known about them
-  /** about: { people, about, headings }: the files of src/data. */
+  /** about: { people, about, headings }: the files of assets/about. */
   tell({ people: names, about, headings }) {
     this.dates = new Map(); // a name → [born, died, active]
     this.same = new Map(); // how a name is known (person()) → the lives behind it: Map(born or active → { d, names: Map(folded → books) })
@@ -214,6 +235,7 @@ export class Finder {
       r.sub = same?.sub || (r.lib === 'idealism' ? (IDEALISTS.test(r.author) ? 'h' : '') : r.main === 'poetry' ? 'p' : r.main === 'short fiction' ? 's' : mostly(who));
     }
     this.told = true;
+    forgetNames();
     return this;
   }
   lives = new Map(); // a person, as whoOf names them → their life

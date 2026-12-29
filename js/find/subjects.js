@@ -1,4 +1,4 @@
-// What a text is about, and when it was written. For Project Gutenberg's its own catalogue says so (src/data, made by galley/about.py);
+// What a text is about, and when it was written. For Project Gutenberg's its own catalogue says so (assets/about, made by tools/catalogue/about.py);
 // Standard Ebooks has the same works; the Greek and Latin libraries say nothing, so for them it is known by the author, from the table
 // here. A period is the time an author was at work in, not a date of the text: a book by Goethe is of the 18th century and the 19th.
 import { fold } from './words.js';

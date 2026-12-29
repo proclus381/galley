@@ -4,10 +4,10 @@ import { ICON } from '../js/icons.js';
 import { $, choose, clearing, esc } from '../js/ui-common.js';
 import { MOST } from './batch.js';
 import counts from './counts.js';
-import { lines as linesOf, pointed } from './find.js';
+import { lines as linesOf, pointed } from '../js/find/texts.js';
 import { LIBS, libName, ONE_BY_ONE, pageOf, tongue } from './libraries.js';
-import { find, findAll, warm, whenTold } from './search.js';
-import { ERAS, SUBJECTS } from './subjects.js';
+import { find, findAll, warm, whenTold } from '../js/find/ask.js';
+import { ERAS, SUBJECTS } from '../js/find/subjects.js';
 import { searchTexts } from './wiki.js';
 
 const PAGE = 60;

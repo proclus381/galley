@@ -1,4 +1,4 @@
-// The page's end of the search in the lists (find-worker.js).
+// The page's end of the search in the lists (worker.js).
 let worker = null;
 let told = () => {};
 /** Calls back when subjects and periods have arrived, too. */
@@ -9,7 +9,7 @@ const mine = (navigator.languages || []).map((l) => l.slice(0, 2));
 
 function ask(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./find-worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.news === 'told') return told();
       const done = waiting.get(data.id);
@@ -27,3 +27,9 @@ export const find = (q) => ask({ ask: 'find', q: { mine, ...q } });
 export const findAll = (lines, q) => ask({ ask: 'list', lines, q: { mine, ...q } });
 /** The lists are fetched when somebody is about to need them. */
 export const warm = () => void (worker || find({ text: '' }));
+/** The lists take room: gone when the search is shut for good. */
+export function forget() {
+  if (worker) worker.terminate();
+  worker = null;
+  waiting.clear();
+}
